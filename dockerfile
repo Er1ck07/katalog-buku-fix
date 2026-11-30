@@ -1,40 +1,126 @@
-# Menggunakan base image PHP dengan Apache atau FPM (contoh ini memakai PHP 8.2 + Apache agar praktis tanpa perlu konfigurasi Nginx terpisah)
-FROM php:8.4-apache
+# =============================================================================
+# Laravel Book Catalog - Multi-stage Dockerfile
+# =============================================================================
 
-# Set working directory di dalam container
-WORKDIR /var/www/html
+# -----------------------------------------------------------------------------
+# Base stage - Common dependencies
+# -----------------------------------------------------------------------------
+FROM php:8.3-fpm-alpine AS base
 
-# Install dependency sistem & ekstensi PHP yang dibutuhkan Laravel
-RUN apt-get update && apt-get install -y \
+# Install system dependencies
+RUN apk add --no-cache \
+    nginx \
+    supervisor \
     git \
     curl \
-    libpng-dev \
-    libonig-dev \
-    libxml2-dev \
     zip \
     unzip \
-    && docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd
+    libzip-dev \
+    libpng-dev \
+    libjpeg-turbo-dev \
+    freetype-dev \
+    oniguruma-dev \
+    icu-dev \
+    linux-headers \
+    $PHPIZE_DEPS
 
-# Aktifkan Apache mod_rewrite untuk routing Laravel
-RUN a2enmod rewrite
+# Install PHP extensions
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j$(nproc) \
+    pdo \
+    pdo_sqlite \
+    zip \
+    gd \
+    mbstring \
+    exif \
+    pcntl \
+    bcmath \
+    opcache \
+    intl
 
-# Ubah DocumentRoot Apache agar mengarah ke folder /public milik Laravel
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
-RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
-RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
+# Install Redis extension
+RUN pecl install redis && docker-php-ext-enable redis
 
 # Install Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Salin seluruh source code aplikasi ke dalam container
-COPY . /var/www/html
+# Set working directory
+WORKDIR /var/www/html
 
-# Install dependency Laravel via Composer
-RUN composer install --no-interaction --optimize-autoloader --no-dev
+# -----------------------------------------------------------------------------
+# Development stage - Includes dev tools, source code mounted at runtime
+# -----------------------------------------------------------------------------
+FROM base AS development
 
-# Atur hak akses folder storage dan bootstrap/cache agar bisa ditulis oleh web server
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache \
-    && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
+# Install additional dev tools
+RUN apk add --no-cache nodejs npm
+
+# Copy composer files
+COPY composer.json composer.lock ./
+
+# Install all dependencies (including dev)
+RUN composer install --optimize-autoloader --no-interaction --no-scripts --prefer-dist
+
+# Create storage directories
+RUN mkdir -p storage/framework/{cache,sessions,views} \
+    storage/logs \
+    bootstrap/cache \
+    database
+
+# Copy config files
+COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+EXPOSE 80 5173
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+# -----------------------------------------------------------------------------
+# Production dependencies stage - Install only production deps
+# -----------------------------------------------------------------------------
+FROM base AS prod-deps
+
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --prefer-dist
+
+# -----------------------------------------------------------------------------
+# Production stage - Final lightweight image
+# -----------------------------------------------------------------------------
+FROM base AS production
+
+# Copy production dependencies
+COPY --from=prod-deps /var/www/html/vendor ./vendor
+
+# Copy application code
+COPY . .
+
+# Create storage directories and set permissions
+RUN mkdir -p storage/framework/{cache,sessions,views} \
+    storage/logs \
+    bootstrap/cache \
+    database \
+    && chown -R www-data:www-data storage bootstrap/cache database \
+    && chmod -R 775 storage bootstrap/cache database
+
+# Create SQLite database file
+RUN touch database/database.sqlite && chown www-data:www-data database/database.sqlite
+
+# Copy nginx and supervisor configs
+COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+# Copy entrypoint script
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
 
 # Expose port 80
 EXPOSE 80
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost/up || exit 1
+
+# Run entrypoint
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

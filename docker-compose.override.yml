@@ -1,0 +1,42 @@
+version: '3.8'
+
+# Development override - runs automatically with docker-compose up
+# Usage: docker-compose up (loads both docker-compose.yml and this file)
+
+services:
+  app:
+    build:
+      target: development
+    container_name: katalog-buku-app-dev
+    ports:
+      - "8000:80"
+      - "5173:5173"  # Vite dev server
+    volumes:
+      - .:/var/www/html:cached
+      - /var/www/html/vendor
+      - /var/www/html/node_modules
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - APP_URL=http://localhost:8000
+      - DB_CONNECTION=sqlite
+      - SESSION_DRIVER=file
+      - CACHE_STORE=file
+      - QUEUE_CONNECTION=database
+      - LOG_CHANNEL=stack
+      - LOG_LEVEL=debug
+    command: >
+      sh -c "php artisan serve --host=0.0.0.0 --port=80"
+    # Override entrypoint for development
+    entrypoint: >
+      sh -c "
+        composer install --no-interaction &&
+        php artisan key:generate --force &&
+        touch database/database.sqlite &&
+        php artisan migrate --force &&
+        php artisan serve --host=0.0.0.0 --port=80
+      "
+
+networks:
+  katalog-network:
+    external: false

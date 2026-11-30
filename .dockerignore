@@ -1,0 +1,66 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+storage/logs/*
+
+# Testing
+phpunit.xml
+tests/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build
+public/build/
+public/hot
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Database (we'll persist via volume)
+database/database.sqlite
+
+# Composer
+vendor/
+
+# IDE helpers
+_ide_helper.php
+_ide_helper_models.php
+.phpstorm.meta.php
+
+# Documentation
+README.md
+CHANGELOG.md
+LICENSE
+*.md
+
+# Laravel specific
+bootstrap/cache/*.php
+!bootstrap/cache/.gitkeep

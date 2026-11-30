@@ -7,29 +7,58 @@ use Illuminate\Http\Request;
 
 class BookController extends Controller
 {
-    // 1. Menampilkan halaman daftar buku
+    // Display a listing of books
     public function index()
     {
-        // Ambil data buku terbaru dari database
         $books = Book::latest()->get();
-
-        // Kirim data $books ke tampilan resources/views/books/index.blade.php
         return view('books.index', ['books' => $books]);
     }
 
-    // 2. Menyimpan buku baru dari form
+    // Show the form for creating a new book
+    public function create()
+    {
+        return view('books.create');
+    }
+
+    // Store a newly created book
     public function store(Request $request)
     {
-        // Cek dulu: judul & penulis wajib diisi!
         $validated = $request->validate([
             'title'  => 'required|string|max:255',
             'author' => 'required|string|max:255',
+            'year'   => 'nullable|integer|min:1000|max:' . (date('Y') + 1),
         ]);
 
-        // Simpan ke database
         Book::create($validated);
 
-        // Kembalikan ke halaman daftar buku dengan pesan sukses
-        return to_route('books.index')->with('success', 'Buku berhasil ditambahkan!');
+        return redirect()->route('books.index')->with('success', 'Buku berhasil ditambahkan!');
+    }
+
+    // Show the form for editing a book
+    public function edit(Book $book)
+    {
+        return view('books.edit', ['book' => $book]);
+    }
+
+    // Update the specified book
+    public function update(Request $request, Book $book)
+    {
+        $validated = $request->validate([
+            'title'  => 'required|string|max:255',
+            'author' => 'required|string|max:255',
+            'year'   => 'nullable|integer|min:1000|max:' . (date('Y') + 1),
+        ]);
+
+        $book->update($validated);
+
+        return redirect()->route('books.index')->with('success', 'Buku berhasil diperbarui!');
+    }
+
+    // Remove the specified book
+    public function destroy(Book $book)
+    {
+        $book->delete();
+
+        return redirect()->route('books.index')->with('success', 'Buku berhasil dihapus!');
     }
 }
