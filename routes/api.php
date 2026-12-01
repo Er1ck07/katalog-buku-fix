@@ -1,10 +1,6 @@
 <?php
 
-use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
-// Halaman Dashboard
-Route::get('/', [ProductController::class, 'dashboard'])->name('dashboard');
-
-// CRUD Produk
-Route::resource('products', ProductController::class);
+// API routes for books (if needed later)
+Route::get('/books', fn() => response()->json(['message' => 'Book API not implemented']));

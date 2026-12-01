@@ -6,8 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class Book extends Model
 {
-    // Daftar kolom yang diizinkan untuk diisi pengguna
-    protected $fillable = ['title', 'author', 'year'];
+    protected $fillable = [
+        'title',
+        'author',
+        'isbn',
+        'year',
+        'genre',
+        'description',
+        'cover_image',
+    ];
 
     protected $casts = [
         'year' => 'integer',
